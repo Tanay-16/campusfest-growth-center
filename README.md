@@ -4,11 +4,9 @@
 
 | Deliverable | Where |
 |---|---|
-| 3-slide strategy (export to PDF from the deck's Share menu) | https://claude.ai/artifact/BugpdCf38GGrC7h7AcCutF |
-| **Growth Center (public, no login)** | **https://campusfest-growth-smoky.vercel.app/** |
-| Growth Center (claude.ai version, shared live database, uses Claude) | https://claude.ai/artifact/5YGkNxcyw1KnigiD9jqnPG |
-| Source code | https://github.com/Tanay-16/campusfest-growth |
-| Source code, deployable anywhere | this folder: `index.html`, `engine.js`, `app.js`, `data/source.json`, `api/gemini.js` |
+| 3-slide strategy | PDF in this folder |
+| **Growth Center (working product)** | **https://campusfest-growth-smoky.vercel.app/** |
+| Source code | zip in this folder: `index.html`, `engine.js`, `app.js`, `data/source.json`, `api/gemini.js` |
 
 ---
 
@@ -174,8 +172,8 @@ The Growth Center gives each campaign a health label from these rules, and appli
 
 **Persistence**
 
-- Inside claude.ai, data is stored in the artifact's shared database and syncs live between viewers.
-- Elsewhere it uses `localStorage`, so it is saved per browser only.
+- Changes are saved in the browser (`localStorage`), so they survive reloads and visits on that device.
+- The storage layer is a single module with a shared-database mode; a hosted database such as Supabase can be plugged in for multi-user sync.
 
 ### The AI growth analyst
 
@@ -205,8 +203,8 @@ Conversation history is sent with each question, so follow-up questions work. To
 
 **Which model it uses:**
 
-- **Inside claude.ai:** Claude, with the page's tools.
-- **Deployed elsewhere:** Gemini, either through `api/gemini.js` (a Vercel serverless proxy with the key kept on the server) or a key pasted into AI settings and stored only in that browser.
+- **On the live site:** Gemini, through `api/gemini.js`, a Vercel serverless proxy that keeps the API key on the server.
+- **Alternatively:** a Gemini key pasted into AI settings, stored only in that browser.
 - **No model:** the drawer says so, and the rule-based Decide tab still works.
 
 ## 7. Testing and verification
@@ -222,7 +220,7 @@ Conversation history is sent with each question, so follow-up questions work. To
 - All tabs render without script errors.
 - Adding a ₹50,000 daily record updates spend, pacing and projections.
 - Tasks load and move between columns.
-- With a mocked Claude, the analyst calls the tools and gets an error for an out-of-range date. Confirming a proposal writes the task to storage and the change log.
+- With a mocked model, the analyst calls the tools and gets an error for an out-of-range date. Confirming a proposal writes the task to storage and the change log.
 
 **Demo workflow (one complete insight-to-action loop)**
 
@@ -243,7 +241,7 @@ Conversation history is sent with each question, so follow-up questions work. To
 
 ## 8. Setup
 
-**Inside claude.ai:** open the Growth Center link. The first analyst question asks permission to use Claude.
+**Live:** open https://campusfest-growth-smoky.vercel.app/. No login is needed.
 
 **Locally:**
 
@@ -259,8 +257,9 @@ Opening the page from a `file://` path will not work, because the browser cannot
 
 - Python and pandas for the analysis and model; Node for the engine tests; Playwright and headless Chrome for UI tests.
 - Vanilla HTML, CSS and JS for the app. There are no frameworks; the charts are hand-drawn SVG and the font is Schibsted Grotesk from Google Fonts.
-- Claude (claude.ai artifacts with the database and sampling capabilities) for hosting and the analyst; the Claude Slides artifact for the deck.
-- Gemini API (optional) for deployments outside claude.ai.
+- Vercel for hosting, with a serverless function as the Gemini proxy.
+- Gemini API (gemini-2.5-flash) for the embedded analyst, using function calling.
+- Claude (Anthropic) as an AI assistant for analysis, code and the slide deck; all numbers were verified against the dataset.
 - No templates were reused. All code was written for this submission.
 
 ## 10. Known limitations
@@ -269,5 +268,5 @@ Opening the page from a `file://` path will not work, because the browser cannot
 - **Forecast weights.** The default show-up weights for confirmed registrations (0.82 engaged, 0.68 other) were calibrated on CampusFest 2025 outcomes, so replaying 2025 with them uses hindsight. For a new edition, set your own on the Data tab.
 - **Expected-visitor cost understates quality gaps.** Before the event, cost per expected visitor understates the difference between channels; Paid Social still looks average on 15 Mar. That is why the rules gate on lead quality (engagement and opt-outs) first.
 - **Read-only records.** People, registrations, status history, interactions and check-ins cannot be edited. Spend, targets, campaigns, tasks and assumptions can.
-- **No multi-user sync outside claude.ai.** Deployments elsewhere save per browser. Supabase would be the next step.
+- **No multi-user sync.** Edits are saved per browser. Supabase would be the next step.
 - **Reach in the 2026 model is an assumption.** Platform reach is not de-duplicated, so the 10% reach-to-lead rate cannot be measured from the data.
