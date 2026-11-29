@@ -18,16 +18,17 @@
 --brick:light-dark(#b8321b,#ff7a5c);--blue:light-dark(#1f5fad,#7db3ff);--amber:light-dark(#8a5a00,#f0b44c);--ok:light-dark(#1f5fad,#7db3ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Schibsted Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px)}
 header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--rule)}
-.hrow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:12px 0 8px}
-.brand h1{margin:0;font-size:22px;line-height:1.1;letter-spacing:-.01em}
+.hrow{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:12px 0 6px}
+.hrow2{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end;justify-content:space-between}
+.brand h1{margin:0;font-size:20px;line-height:1.1;letter-spacing:-.01em}
 .brand p{margin:2px 0 0;color:var(--muted);font-size:13px}
-.asof{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.asof{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:6px}
 .asof label{font-size:13px;color:var(--muted)}
 .asof input[type=date]{min-height:40px;padding:6px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);font-size:16px}
 .chip{border:1px solid var(--rule);background:var(--panel);border-radius:999px;padding:6px 11px;font-size:13px;min-height:34px}
@@ -42,18 +43,24 @@ nav.tabs a{flex:none;padding:9px 14px;color:var(--muted);text-decoration:none;bo
 nav.tabs a.on{color:var(--ink);border-color:var(--brick)}
 .banner{font-size:13px;padding:6px 0;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
 .banner b{color:var(--ink)}
-main{padding:22px 0 80px}
-h2.find{font-size:clamp(22px,3vw,32px);line-height:1.12;margin:0 0 6px;letter-spacing:-.01em;text-wrap:balance}
-.sub{color:var(--muted);margin:0 0 18px;max-width:80ch}
-.grid{display:grid;gap:14px}
+main{padding:28px 0 90px}
+h2.find{font-size:clamp(22px,2.8vw,30px);line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 22px;max-width:80ch;font-size:15px}
+.sec{font-size:13px;font-weight:700;color:var(--muted);margin:30px 0 10px;letter-spacing:.02em}
+.take{background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--ink);border-radius:10px;padding:16px 20px;margin:0 0 22px;display:grid;gap:10px}
+.take p{margin:0;display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px}
+@media(max-width:600px){.take p{grid-template-columns:minmax(0,1fr);gap:2px}}
+.status{font-size:13px;font-weight:700}.status.good{color:var(--blue)}.status.bad{color:var(--brick)}.status.mid{color:var(--amber)}
+.grid{display:grid;gap:18px}
 .k4{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
-.card h3{margin:0 0 10px;font-size:16px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:20px}
+.card h3{margin:0 0 12px;font-size:17px}
 .kpi .lab{font-size:13px;color:var(--muted)}
-.kpi .val{font-size:clamp(28px,3.4vw,38px);font-weight:700;line-height:1.05;margin:4px 0;font-variant-numeric:tabular-nums}
-.kpi .meta{font-size:13px;color:var(--muted)}
+.kpi .val{font-size:clamp(30px,3.4vw,40px);font-weight:700;line-height:1.05;margin:6px 0 2px}
+.kpi .lab{font-size:14px!important}
+.kpi .meta{font-size:14px;color:var(--muted)}
 .bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin:8px 0 6px;position:relative}
 .bar i{display:block;height:100%;background:var(--ink)}
 .bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--brick)}
@@ -61,18 +68,18 @@ h2.find{font-size:clamp(22px,3vw,32px);line-height:1.12;margin:0 0 6px;letter-sp
 .funnel .row:last-child{border:0}
 .funnel .fill{height:22px;background:var(--ink);border-radius:3px;min-width:2px}
 .funnel .fill.soft{background:var(--muted);opacity:.55}
-.funnel .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.funnel .num{text-align:right;white-space:nowrap}
 .funnel .conv{font-size:12px;color:var(--muted)}
 .fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:6px}
 .legend span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
 .alerts{list-style:none;margin:0;padding:0}
-.alerts li{padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.alerts li{padding:11px 0;border-bottom:1px solid var(--rule);font-size:14px}
 .alerts li:last-child{border:0}
 table.t{width:100%;border-collapse:collapse;font-size:14px}
 table.t th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 8px;border-bottom:2px solid var(--ink);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
 table.t td{padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}
-table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t td.n,table.t th.n{text-align:right;white-space:nowrap}
 table.t tr.click{cursor:pointer}
 table.t tr.click:hover td{background:var(--panel2)}
 table.t tr.sel td{background:var(--panel2)}
@@ -136,16 +143,16 @@ details.sum summary{cursor:pointer;color:var(--muted);font-size:13px}
 <header class="top">
 <div class="wrap">
 <div class="hrow">
-<div class="brand"><h1>CampusFest Growth Center</h1><p>Attendee growth command center · CampusFest 2025 source data (fictional), replayable by date</p></div>
-<div class="asof">
-<label for="asof">As of end of</label>
-<input type="date" id="asof" min="2025-01-15" max="2025-04-20" value="2025-04-20">
-<span id="presets" class="flex"></span>
+<div class="brand"><h1>CampusFest Growth Center</h1><p>Attendee growth · CampusFest 2025 data, replayable by date</p></div>
 <button class="btn" id="openChat" type="button">Ask the analyst</button>
 </div>
-</div>
-<nav class="tabs" id="tabs"></nav>
-<div class="banner" id="banner"></div>
+<div class="hrow2"><nav class="tabs" id="tabs"></nav>
+<div class="asof">
+<label for="asof">Showing data as of</label>
+<input type="date" id="asof" min="2025-01-15" max="2025-04-20" value="2025-04-20">
+<span id="presets" class="flex"></span>
+</div></div>
+<div class="banner" id="banner" hidden></div>
 </div>
 </header>
 <main class="wrap" id="main"><p class="empty">Loading the source data…</p></main>

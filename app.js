@@ -5,7 +5,7 @@ const E = window.Engine;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('en-IN'));
-const inr = v => (v == null || !isFinite(v) ? '–' : '₹' + Math.round(v).toLocaleString('en-IN'));
+const inr = v => (v == null || !isFinite(v) ? '–' : (v < 0 ? '−₹' : '₹') + Math.abs(Math.round(v)).toLocaleString('en-IN'));
 const pc = (v, d = 0) => (v == null || !isFinite(v) ? '–' : (v * 100).toFixed(d) + '%');
 const fdate = d => { if (!d) return '–'; const dt = new Date(d.slice(0, 10) + 'T00:00:00Z'); return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
 const uid = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -59,7 +59,7 @@ async function logAction(kind, text, by) { try { await Store.set('log', uid('L')
 
 /* ================= state ================= */
 const S = { base: null, ds: null, snap: null, asOf: '2025-04-20', tab: 'overview', selCamp: null, dailyFilter: { cid: '', month: '', page: 0 }, taskFilter: { owner: '', cid: '' }, sim: null };
-const PRESETS = [['2025-01-31', 'End Jan'], ['2025-03-15', 'Plan revised'], ['2025-04-05', 'T-7'], ['2025-04-11', 'Eve of event'], ['2025-04-20', 'Final']];
+const PRESETS = [['2025-02-15', 'Mid Feb'], ['2025-03-15', '15 Mar'], ['2025-04-05', 'Week before'], ['2025-04-20', 'Final']];
 const TABS = [['overview', 'Overview'], ['campaigns', 'Campaigns'], ['decide', 'Decide'], ['execute', 'Tasks'], ['data', 'Data & targets'], ['about', 'Method']];
 function editsFromStore() {
   const d = Store.data;
@@ -77,7 +77,7 @@ function renderShell() {
   $('#asof').value = S.asOf;
   const m = Store.mode === 'shared' ? 'Saved to the shared workspace' : Store.mode === 'local' ? 'Saved in this browser' : 'Connecting storage…';
   const t = S.snap.target;
-  $('#banner').innerHTML = `<span>Phase: <b>${esc(S.snap.phase)}</b></span><span>Targets: <b>${esc(t.version)}</b> (from ${fdate(t.effective_at)})</span><span>${esc(m)}${Store.canWrite ? '' : ' · view only'}</span><span>${S.ds.editCount} data edits</span>${Store.note ? `<span>${esc(Store.note)}</span>` : ''}`;
+  S.storageLabel = m + (Store.canWrite ? '' : ' · view only') + (Store.note ? ' · ' + Store.note : '');
 }
 function render() {
   if (!S.base) return;
@@ -91,53 +91,89 @@ function render() {
 /* ================= overview ================= */
 function headline(s) {
   const t = s.target, T = s.totals;
-  if (s.phase === 'post-event') return `${num(T.visitors)} verified external visitors: ${pc(T.visitors / t.visitor_goal)} of the ${num(t.visitor_goal)} goal, at ${inr(T.spend / T.visitors)} each`;
-  if (s.phase === 'event in progress') return `${num(T.visitors)} verified visitors so far against a ${num(t.visitor_goal)} goal`;
-  return `Forecast ${num(s.projection.visitors)} visitors vs the ${num(t.visitor_goal)} goal (${pc(s.projection.vs_goal)}); registrations at ${pc(s.pacing.regs_vs_goal)} of goal with ${pc(s.pacing.elapsed_share_to_event)} of the run-up gone`;
+  if (s.phase === 'post-event') return `${num(T.visitors)} people attended — ${pc(T.visitors / t.visitor_goal)} of the ${num(t.visitor_goal)} goal`;
+  if (s.phase === 'event in progress') return `${num(T.visitors)} people have attended so far — goal ${num(t.visitor_goal)}`;
+  return `Heading for about ${num(s.projection.visitors)} attendees — ${pc(s.projection.vs_goal)} of the ${num(t.visitor_goal)} goal`;
 }
-function kpi(lab, val, goal, pace, meta, money) {
+function kpi(lab, val, goal, pace, meta, money, invert) {
   const w = goal ? Math.min(100, (val / goal) * 100) : 0; const pw = pace != null && goal ? Math.min(100, (pace / goal) * 100) : null;
-  return `<div class="card kpi"><div class="lab">${esc(lab)}</div><div class="val">${money ? inr(val) : num(val)}</div><div class="bar"><i style="width:${w}%"></i>${pw != null ? `<b style="left:${pw}%" title="linear pace"></b>` : ''}</div><div class="meta">${meta}</div></div>`;
+  const ref = pace != null ? pace : goal; const r = ref ? val / ref : null;
+  let st = '', cls = '';
+  if (r != null) { if (invert) { st = r > 1 ? 'Over budget' : r > 0.97 ? 'Near limit' : 'Within budget'; cls = r > 1 ? 'bad' : r > 0.97 ? 'mid' : 'good'; } else if (pace != null) { st = r >= 1 ? 'Ahead of pace' : r >= 0.9 ? 'Slightly behind pace' : 'Behind pace'; cls = r >= 1 ? 'good' : r >= 0.9 ? 'mid' : 'bad'; } else { st = r >= 1 ? 'Goal met' : r >= 0.9 ? 'Just short of goal' : 'Short of goal'; cls = r >= 1 ? 'good' : r >= 0.9 ? 'mid' : 'bad'; } }
+  return `<div class="card kpi"><div class="lab">${esc(lab)}</div><div class="val">${money ? inr(val) : num(val)}</div><div class="status ${cls}">${esc(st)}</div><div class="bar"><i style="width:${w}%"></i>${pw != null ? `<b style="left:${pw}%" title="where a straight line to the goal would be today"></b>` : ''}</div><div class="meta">${meta}</div></div>`;
+}
+function takeaways() {
+  const s = S.snap, t = s.target, T = s.totals, out = [];
+  if (s.phase === 'pre-event') out.push(['Where we stand', `On course for about ${num(s.projection.visitors)} visitors against a goal of ${num(t.visitor_goal)} (${pc(s.projection.vs_goal)}). Registrations are ${s.pacing.regs_vs_goal < s.pacing.elapsed_share_to_event ? 'behind' : 'ahead of'} a straight-line pace: ${num(T.regs)} vs ${num(s.pacing.regs_expected_linear)}.`]);
+  else out.push(['Where we stand', `${num(T.visitors)} people attended against a goal of ${num(t.visitor_goal)}: ${T.visitors >= t.visitor_goal ? 'goal met' : num(t.visitor_goal - T.visitors) + ' short'}. ${num(T.regs - T.registered_visitors)} registered people (${pc(1 - T.registered_visitors / T.regs)}) never came.`]);
+  const key = s.phase === 'pre-event' ? 'cost_per_reg' : 'cost_per_visitor';
+  const good = s.campaigns.filter(c => c.health === 'Scale' && c[key]).sort((a, b) => a[key] - b[key]);
+  if (good.length) out.push(['Working', `${good.slice(0, 2).map(c => `${c.name} (${inr(c[key])} per ${key === 'cost_per_reg' ? 'sign-up' : 'attendee'})`).join(' and ')} — cheapest, with engaged leads and few opt-outs.`]);
+  const bad = s.campaigns.filter(c => c.health === 'Stop');
+  if (bad.length) out.push(['Not working', bad.map(c => `${esc(c.name)}: ${pc(c.optout_share)} of leads opted out, ${pc(c.engaged_share)} engaged, ${inr(c[key])} per ${key === 'cost_per_reg' ? 'sign-up' : 'attendee'}`).join('. ') + '.']);
+  const rec = recommendations()[0];
+  if (rec) out.push(['Do next', `${esc(rec.title)}. <a href="#decide">See all actions</a>`]);
+  return `<div class="take">${out.map(([k, v]) => `<p><b>${k}</b><span>${k === 'Not working' || k === 'Do next' ? v : esc(v)}</span></p>`).join('')}</div>`;
 }
 function vOverview() {
   const s = S.snap, t = s.target, T = s.totals, P = s.pacing, pr = s.projection;
   const pre = s.phase === 'pre-event';
   const cards = [
-    kpi('Identified external people', T.leads, t.people_goal, pre ? P.leads_expected_linear : null, `${pc(P.leads_vs_goal)} of ${num(t.people_goal)} goal${pre ? ` · pace mark ${num(P.leads_expected_linear)}` : ''}`),
-    kpi('Registered (distinct external people)', T.regs, t.registration_goal, pre ? P.regs_expected_linear : null, `${pc(P.regs_vs_goal)} of ${num(t.registration_goal)} · ${num(T.confirmed)} confirmed, ${num(T.cancelled)} cancelled, ${num(T.waitlisted)} waitlisted`),
-    pre ? kpi('Forecast verified visitors', pr.visitors, t.visitor_goal, null, `${pc(pr.vs_goal)} of ${num(t.visitor_goal)} goal · assumption-based, see Method`)
-        : kpi('Verified external visitors', T.visitors, t.visitor_goal, null, `${pc(P.visitors_vs_goal)} of ${num(t.visitor_goal)} · ${num(T.registered_visitors)} registered + ${num(T.walkin_visitors)} walk-ins`),
-    kpi('Marketing spend (net)', T.spend, t.budget, null, `${pc(P.spend_vs_budget)} of ${inr(t.budget)} budget${pre ? ` · on pace for ${inr(pr.spend_at_event_end)}` : ''}`, true)
+    kpi('People reached and identified', T.leads, t.people_goal, pre ? P.leads_expected_linear : null, `Goal ${num(t.people_goal)}`),
+    kpi('Registered', T.regs, t.registration_goal, pre ? P.regs_expected_linear : null, `Goal ${num(t.registration_goal)} · ${num(T.confirmed)} confirmed`),
+    pre ? kpi('Expected to attend (forecast)', pr.visitors, t.visitor_goal, null, `Goal ${num(t.visitor_goal)} · a forecast, not data`)
+        : kpi('Actually attended', T.visitors, t.visitor_goal, null, `Goal ${num(t.visitor_goal)} · incl. ${num(T.walkin_visitors)} walk-ins`),
+    kpi('Marketing spend', T.spend, t.budget, null, `Budget ${inr(t.budget)}${pre ? ` · heading for ${inr(pr.spend_at_event_end)}` : ''}`, true, true)
   ].join('');
-  const st = [['Impressions', T.impr, 'not unique people', true], ['Clicks', T.clicks, 'CTR ' + pc(T.ctr, 1), true], ['Landing sessions', T.sessions, 'sessions, not people', true], ['Identified people', T.leads, 'incl. walk-ins at the gate', false], ['Registered', T.regs, pc(T.lead_to_reg) + ' of identified', false], ['Confirmed', T.confirmed, pc(T.confirm_rate) + ' of registered', false], ['Verified visitors', T.visitors, pc(T.show_up_rate) + ' of registered*', false]];
-  const max = Math.max(...st.map(x => x[1]), 1);
-  const funnel = st.map(([l, v, c, soft]) => `<div class="row"><div>${esc(l)}<div class="conv">${esc(c)}</div></div><div class="fill ${soft ? 'soft' : ''}" style="width:${Math.max(0.4, Math.sqrt(v / max) * 100)}%"></div><div class="num">${num(v)}</div></div>`).join('');
+  const st = [['Registered', T.regs, null], ['Confirmed', T.confirmed, pc(T.confirm_rate) + ' of registered'], [pre ? 'Expected to attend' : 'Attended (registered)', pre ? Math.round(T.expected_visitors) : T.registered_visitors, pre ? 'forecast' : pc(T.registered_visitors / T.regs) + ' of registered'], ['Walk-ins', T.walkin_visitors, pre ? 'after the event' : 'no registration']];
+  const top = [['Identified people', T.leads, null], ['Registered', T.regs, pc(T.lead_to_reg) + ' of identified']];
+  const max = Math.max(T.leads, 1);
+  const bars = rows => rows.map(([l, v, c]) => `<div class="row"><div>${esc(l)}${c ? `<div class="conv">${esc(c)}</div>` : ''}</div><div class="fill" style="width:${Math.max(0.5, (v / max) * 100)}%"></div><div class="num">${num(v)}</div></div>`).join('');
   const al = alerts();
   return `<h2 class="find">${esc(headline(s))}</h2>
-<p class="sub">Snapshot at the end of ${fdate(S.asOf)} (IST). Every figure is recomputed from the source records plus your saved edits: duplicates removed, latest status per registration, only admitted + verified check-ins of external people count as visitors.</p>
+<p class="sub">Data as of the end of ${fdate(S.asOf)} · ${esc(s.phase)} · targets: ${esc(t.version)}. Change the date at the top right to replay the campaign.</p>
+${takeaways()}
 <div class="grid k4">${cards}</div>
-<div class="grid two" style="margin-top:14px">
-<div class="card"><h3>Registrations and leads against a straight-line pace to goal</h3><div class="fig" id="pace"></div>
-<div class="legend"><span style="--c:var(--ink)">Registrations</span><span style="--c:var(--blue)">Identified people</span><span style="--c:var(--brick)">Linear pace to registration goal</span><span style="--c:var(--muted)">As-of date</span></div></div>
-<div class="card funnel"><h3>Funnel to date</h3>${funnel}<p class="small muted">Bar length uses a square-root scale so small stages stay visible. *Includes walk-ins in the numerator; registered-only show-up is ${pc(T.registered_visitors / T.regs)}.</p></div>
+<div class="sec">HOW PEOPLE MOVED THROUGH THE FUNNEL</div>
+<div class="grid two">
+<div class="card funnel"><h3>From interest to attendance</h3>${bars(top)}${bars(st.slice(1))}<p class="small muted" style="margin:10px 0 0">Ad impressions (${num(T.impr)}) and clicks (${num(T.clicks)}) are platform counts, not unique people, so they are left out of the bars.</p></div>
+<div class="card"><h3>Sign-ups over time vs the pace needed</h3><div class="fig" id="pace" style="min-height:260px"></div>
+<div class="legend"><span style="--c:var(--ink)">Registrations</span><span style="--c:var(--blue)">Identified people</span><span style="--c:var(--brick)">Pace to registration goal</span></div></div>
 </div>
-<div class="grid two" style="margin-top:14px">
-<div class="card"><h3>Needs attention</h3><ul class="alerts">${al.length ? al.map(a => `<li>${a}</li>`).join('') : '<li class="muted">No rule is triggered at this date.</li>'}</ul></div>
-${weekCard()}</div>
-<div class="grid two" style="margin-top:14px"><div class="card"><h3>Projection and operations</h3><ul class="alerts">
+<div class="sec">WHAT NEEDS ATTENTION</div>
+<div class="grid two">
+<div class="card"><h3>Problems flagged by the rules</h3><ul class="alerts">${al.length ? al.map(a => `<li>${a}</li>`).join('') : '<li class="muted">Nothing is flagged at this date.</li>'}</ul></div>
+${pre ? weekCard() : gateCard()}</div>
+<details class="sum"><summary>More detail: forecast method, budget by campaign, gate and data-quality notes</summary>
+<div class="grid two" style="margin-top:12px"><div class="card"><h3>Forecast, gate and data quality</h3><ul class="alerts small">
 <li><b>${pre ? 'Forecast' : 'Visitors'}:</b> ${num(pr.visitors)} · ${esc(pr.basis)}</li>
 ${pre ? `<li><b>Registrations still expected:</b> ${num(pr.new_regs_expected)} at the last-14-day pace (${num(pr.registrations_last_14_days)} in 14 days)</li>` : ''}
-<li><b>Gate:</b> ${num(s.admissions.denied)} denied and ${num(s.admissions.pending)} pending admission records; ${num(s.admissions.manual_only_visitors)} visitors were recorded only by manual entry; ${num(s.admissions.attended_both_days)} came on both days.</li>
-<li><b>Data hygiene:</b> removed ${s.quality.duplicate_daily_rows} duplicate spend rows, ${s.quality.duplicate_history_rows} duplicate status rows and ${s.quality.duplicate_checkin_rows} duplicate check-ins (import retries).</li>
-</ul></div>${budgetCard()}</div>`;
+<li><b>Gate:</b> ${num(s.admissions.denied)} denied and ${num(s.admissions.pending)} pending admission records; ${num(s.admissions.manual_only_visitors)} visitors recorded only by manual entry; ${num(s.admissions.attended_both_days)} came on both days.</li>
+<li><b>Data hygiene:</b> removed ${s.quality.duplicate_daily_rows} duplicate spend rows, ${s.quality.duplicate_history_rows} duplicate status rows and ${s.quality.duplicate_checkin_rows} duplicate check-ins (import retries). Only admitted + verified check-ins of external people count.</li>
+<li><b>Storage:</b> ${esc(S.storageLabel || '')} · ${S.ds.editCount} data edits</li>
+</ul></div>${budgetCard()}</div></details>`;
 }
 function weekCard() {
   const ch = E.changes(S.ds, S.asOf, 7), T = ch.totals;
-  const row = (l, k, money, sense = 1) => { const x = T[k]; const d = x.change; const good = d * sense; return `<tr><td>${l}</td><td class="n">${money ? inr(x.this_period) : num(x.this_period)}</td><td class="n">${money ? inr(x.previous_period) : num(x.previous_period)}</td><td class="n" style="color:${good > 0 ? 'var(--blue)' : good < 0 ? 'var(--brick)' : 'inherit'}">${d > 0 ? '+' : ''}${money ? inr(d).replace('₹-', '−₹') : num(d)}</td></tr>`; };
+  const row = (l, k, money, sense = 1) => { const x = T[k]; const d = x.change; const good = d * sense; return `<tr><td>${l}</td><td class="n">${money ? inr(x.this_period) : num(x.this_period)}</td><td class="n">${money ? inr(x.previous_period) : num(x.previous_period)}</td><td class="n" style="color:${good > 0 ? 'var(--blue)' : good < 0 ? 'var(--brick)' : 'inherit'}">${d > 0 ? '+' : ''}${money ? inr(d) : num(d)}</td></tr>`; };
   const mv = ch.biggest_registration_movers.filter(m => m.change);
   return `<div class="card"><h3>What changed: last 7 days vs the 7 before</h3><table class="t"><thead><tr><th></th><th class="n">This week</th><th class="n">Week before</th><th class="n">Change</th></tr></thead><tbody>
 ${row('New leads', 'leads')}${row('New registrations', 'registrations')}${row('Net confirmed', 'confirmed_net')}${row('Cancellations', 'cancelled', false, -1)}${row('Spend', 'spend_inr', true, 0)}${row('Opt-outs', 'opt_outs', false, -1)}${S.snap.phase !== 'pre-event' ? row('Verified visitors', 'verified_visitors') : ''}</tbody></table>
 <p class="small" style="margin:10px 0 0"><b>Driven by:</b> ${mv.length ? mv.map(m => `${esc(m.name)} ${m.change > 0 ? '+' : ''}${num(m.change)} registrations (${num(m.registrations_this_period)} vs ${num(m.registrations_previous_period)})`).join('; ') : 'no change in registrations.'}${ch.health_changes.length ? '<br><b>Health changes:</b> ' + ch.health_changes.map(h => `${esc(h.name)} ${esc(h.from)} → ${esc(h.to)}`).join('; ') : ''}</p></div>`;
+}
+function gateCard() {
+  const s = S.snap, T = s.totals, a = s.admissions;
+  const seg = E.segment(S.ds, { dimension: 'latest_status', as_of: S.asOf }).groups;
+  const g = k => seg.find(x => x.group === k) || { registrations: 0, visitors: 0 };
+  const days = Object.entries(a.visitors_by_day).sort();
+  const lost = [['Confirmed but did not come', g('confirmed').registrations - g('confirmed').visitors], ['Cancelled', g('cancelled').registrations - g('cancelled').visitors], ['Still waitlisted (never released)', g('waitlisted').registrations - g('waitlisted').visitors], ['Never confirmed', g('interested').registrations - g('interested').visitors]];
+  return `<div class="card"><h3>Who came, and who we lost</h3><table class="t"><tbody>
+${days.map(([d, n]) => `<tr><td>Came on ${fdate(d)}</td><td class="n">${num(n)}</td></tr>`).join('')}
+<tr><td>Came on both days</td><td class="n">${num(a.attended_both_days)}</td></tr>
+<tr><td>Walked in without registering</td><td class="n">${num(T.walkin_visitors)}</td></tr></tbody></table>
+<p class="small" style="margin:14px 0 6px"><b>${num(T.regs - T.registered_visitors)} registered people did not attend:</b></p>
+<table class="t"><tbody>${lost.filter(x => x[1]).map(([l, n]) => `<tr><td>${l}</td><td class="n">${num(n)}</td></tr>`).join('')}</tbody></table>
+<p class="small muted" style="margin:8px 0 0">Confirmed no-shows are the biggest lever for next time: reconfirm a week before and release the waitlist.</p></div>`;
 }
 function budgetCard() {
   const s = S.snap; const rows = s.campaigns.filter(c => c.planned_budget != null);
@@ -145,9 +181,17 @@ function budgetCard() {
   return `<div class="card"><h3>Budget by campaign</h3>${rows.length ? `<table class="t"><thead><tr><th>Campaign</th><th class="n">Spent</th><th class="n">Planned</th><th class="n">Used</th></tr></thead><tbody>${rows.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${inr(c.spend)}</td><td class="n">${inr(c.planned_budget)}</td><td class="n" style="color:${c.spend > c.planned_budget ? 'var(--brick)' : 'inherit'}">${pc(c.spend / c.planned_budget)}</td></tr>`).join('')}</tbody></table><p class="small muted">Planned total ${inr(used)} vs ${inr(s.target.budget)} approved.</p>` : `<p class="small">The source data has one total budget (${inr(s.target.budget)}), not one per campaign. Set planned budgets on the Campaigns tab or save a plan from the Decide simulator to track spend against them here.</p>`}
 <p class="small muted">Spent so far ${inr(s.totals.spend)} of ${inr(s.target.budget)} (${pc(s.pacing.spend_vs_budget)}).</p></div>`;
 }
+function plain(r) {
+  return r.replace(/^opt-outs (.+) > 8%$/, '$1 of leads asked not to be contacted (limit 8%)')
+    .replace(/^engaged leads (.+) < 35%$/, 'only $1 of leads engaged (minimum 35%)')
+    .replace(/^engaged leads (.+) between 35% and 60%$/, '$1 of leads engaged (aim for 60%+)')
+    .replace(/^cost per (reg|visitor) ₹(\d+) > 1\.75× blended ₹(\d+)$/, (m, k, a, b) => `₹${a} per ${k === 'reg' ? 'sign-up' : 'attendee'}, vs ₹${b} on average (limit 1.75×)`)
+    .replace(/^bottleneck at (.+) \((\d+)% of blended\)$/, 'weakest step is $1, at $2% of the average rate')
+    .replace(/^engaged (.+), opt-outs (.+), cost per (reg|visitor) ₹(\d+) ≤ blended ₹(\d+)$/, (m, e, o, k, a, b) => `${e} of leads engaged, ${o} opted out, ₹${a} per ${k === 'reg' ? 'sign-up' : 'attendee'} vs ₹${b} average`);
+}
 function alerts() {
   const s = S.snap, out = [];
-  for (const c of s.campaigns) if (c.health === 'Stop' || c.health === 'Fix') out.push(`<span class="h ${c.health}">${c.health}</span> <b>${esc(c.name)}</b> — ${esc(c.reasons.join('; '))} <button class="btn ghost small" data-act="taskFromRule" data-cid="${c.id}">Create task</button>`);
+  for (const c of s.campaigns) if (c.health === 'Stop' || c.health === 'Fix') out.push(`<div class="flex"><span class="h ${c.health}">${c.health}</span><b>${esc(c.name)}</b><span class="sp"></span><button class="btn ghost small" data-act="taskFromRule" data-cid="${c.id}">Create task</button></div><div class="small muted" style="margin-top:4px">${esc(c.reasons.map(plain).join('; '))}</div>`);
   if (s.phase === 'pre-event') {
     if (s.pacing.regs_vs_goal < s.pacing.elapsed_share_to_event - 0.05) out.push(`<b>Registrations behind pace:</b> ${num(s.totals.regs)} vs ${num(s.pacing.regs_expected_linear)} on a straight line to ${num(s.target.registration_goal)}.`);
     if (s.projection.spend_vs_budget > 1) out.push(`<b>Spend on pace to exceed budget:</b> ${inr(s.projection.spend_at_event_end)} vs ${inr(s.target.budget)}.`);
@@ -186,21 +230,31 @@ function drawPace() {
 
 /* ================= campaigns ================= */
 function vCampaigns() {
-  const s = S.snap, post = s.phase !== 'pre-event';
-  const head = ['Campaign', 'Health', 'Spend / plan', 'Leads', 'Lead→reg', 'Confirmed', 'Engaged', 'Opt-out', '₹/reg', post ? 'Visitors' : 'Exp. visitors', post ? 'Show-up' : '₹/exp. visitor', post ? '₹/visitor' : 'Bottleneck'];
-  const rows = s.campaigns.map(c => `<tr class="click ${S.selCamp === c.id ? 'sel' : ''}" data-act="selCamp" data-cid="${c.id}">
-<td><b>${esc(c.name)}</b><div class="small muted">${esc(c.owner || 'no owner')} · ${esc(c.status)}${c.source === 'user' ? ' · added' : ''}</div></td>
-<td><span class="h ${esc(c.health.split(' ')[0])}">${esc(c.health)}</span></td>
-<td class="n">${inr(c.spend)}${c.planned_budget != null ? `<div class="small muted">of ${inr(c.planned_budget)}</div>` : ''}</td><td class="n">${num(c.leads)}</td><td class="n">${pc(c.lead_to_reg)}</td><td class="n">${num(c.confirmed)} <span class="muted small">${pc(c.confirm_rate)}</span></td>
-<td class="n">${pc(c.engaged_share)}</td><td class="n">${pc(c.optout_share, 1)}</td><td class="n">${inr(c.cost_per_reg)}</td>
-<td class="n">${num(post ? c.visitors : c.expected_visitors)}</td><td class="n">${post ? pc(c.show_up_rate) : inr(c.cost_per_expected_visitor)}</td>
-<td class="${post ? 'n' : ''}">${post ? inr(c.cost_per_visitor) : esc(c.bottleneck ? c.bottleneck.stage : '—')}</td></tr>`).join('');
+  const s = S.snap, post = s.phase !== 'pre-event', all = !!S.allCols;
+  const cols = [
+    ['Campaign', c => `<b>${esc(c.name)}</b><div class="small muted">${esc(c.owner || 'no owner')} · ${esc(c.status)}${c.source === 'user' ? ' · added' : ''}</div>`, false, true],
+    ['Health', c => c.health ? `<span class="h ${esc(c.health.split(' ')[0])}">${esc(c.health)}</span>` : '', false, true],
+    ['Spend', c => inr(c.spend) + (c.planned_budget != null ? `<div class="small muted">of ${inr(c.planned_budget)}</div>` : ''), true, true],
+    ['Leads', c => num(c.leads), true, false],
+    ['Registered', c => num(c.regs), true, true],
+    ['Lead → reg.', c => pc(c.lead_to_reg), true, false],
+    ['Confirmed', c => `${num(c.confirmed)} <span class="muted small">${pc(c.confirm_rate)}</span>`, true, false],
+    ['Engaged leads', c => pc(c.engaged_share), true, true],
+    ['Opt-outs', c => pc(c.optout_share, 1), true, true],
+    ['₹ per sign-up', c => inr(c.cost_per_reg), true, true],
+    [post ? 'Attended' : 'Expected to attend', c => num(post ? c.visitors : c.expected_visitors), true, true],
+    [post ? 'Show-up' : 'Bottleneck', c => post ? pc(c.show_up_rate) : esc(c.bottleneck ? c.bottleneck.stage : '—'), post, all || post],
+    [post ? '₹ per attendee' : '₹ per expected attendee', c => inr(post ? c.cost_per_visitor : c.cost_per_expected_visitor), true, true]
+  ].filter(c => all || c[3]);
   const T = s.totals;
-  const tot = `<tr><td><b>All campaigns</b><div class="small muted">walk-ins: ${num(s.unattributed.walkin_visitors)} visitors, no campaign</div></td><td></td><td class="n"><b>${inr(T.spend)}</b></td><td class="n">${num(T.leads)}</td><td class="n">${pc(T.lead_to_reg)}</td><td class="n">${num(T.confirmed)}</td><td class="n">${pc(T.engaged_share)}</td><td class="n">${pc(T.optout_share, 1)}</td><td class="n">${inr(T.cost_per_reg)}</td><td class="n">${num(post ? T.visitors : T.expected_visitors)}</td><td class="n">${post ? pc(T.show_up_rate) : inr(T.cost_per_expected_visitor)}</td><td class="n">${post ? inr(T.cost_per_visitor) : ''}</td></tr>`;
+  const totRow = { name: 'All campaigns', owner: 'walk-ins: ' + num(s.unattributed.walkin_visitors) + ' attended with no campaign', status: '', health: '', ...T };
+  const rows = s.campaigns.map(c => `<tr class="click ${S.selCamp === c.id ? 'sel' : ''}" data-act="selCamp" data-cid="${c.id}">${cols.map(([, f, n]) => `<td class="${n ? 'n' : ''}">${f(c)}</td>`).join('')}</tr>`).join('');
+  const tot = `<tr>${cols.map(([h, f, n], i) => `<td class="${n ? 'n' : ''}">${i === 0 ? `<b>All campaigns</b><div class="small muted">${num(s.unattributed.walkin_visitors)} walk-ins had no campaign</div>` : i === 1 ? '' : f(totRow)}</td>`).join('')}</tr>`;
   return `<h2 class="find">${esc(campHeadline())}</h2>
-<p class="sub">Health applies the rules on the Decide tab. Leads are identified external people by first-touch campaign; engaged = downloaded the brochure or asked a question; opt-out = asked not to be contacted. Click a campaign for its trend, settings and tasks.</p>
-<div class="flex" style="margin-bottom:10px"><span class="sp"></span><button class="btn ghost" data-act="newCampaign">Add campaign</button></div>
-<div class="card scroll"><table class="t"><thead><tr>${head.map((h, i) => `<th class="${i > 1 && i < 11 ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}${tot}</tbody></table></div>
+<p class="sub">Each campaign's label comes from the rules on the Decide tab: lead quality (engaged leads, opt-outs) first, then cost. Click a row for its trend, settings and tasks.</p>
+<div class="flex" style="margin-bottom:10px"><button class="btn ghost small" data-act="toggleCols">${all ? 'Show fewer columns' : 'Show all columns'}</button><span class="sp"></span><button class="btn ghost" data-act="newCampaign">Add campaign</button></div>
+<div class="card scroll"><table class="t"><thead><tr>${cols.map(([h, , n]) => `<th class="${n ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}${tot}</tbody></table></div>
+<p class="small muted">Engaged = downloaded the brochure or asked a question. Opt-out = asked not to be contacted. Leads are counted by first-touch campaign.</p>
 ${S.selCamp ? campDetail() : ''}`;
 }
 function campHeadline() {
@@ -208,7 +262,7 @@ function campHeadline() {
   const key = s.phase === 'pre-event' ? 'cost_per_reg' : 'cost_per_visitor';
   const best = [...s.campaigns].filter(c => c[key]).sort((a, b) => a[key] - b[key])[0];
   if (!best) return 'Not enough campaign data at this date';
-  return `${best.name} is cheapest at ${inr(best[key])} per ${key === 'cost_per_reg' ? 'registration' : 'visitor'}; ${stop.length ? stop.map(c => c.name).join(' and ') + ' trip a stop rule' : 'no campaign trips a stop rule'}${scale.length ? `, ${scale.length} qualify to scale` : ''}`;
+  return `${best.name} is the cheapest at ${inr(best[key])} per ${key === 'cost_per_reg' ? 'sign-up' : 'attendee'}${stop.length ? '; ' + stop.map(c => c.name).join(' and ') + (stop.length > 1 ? ' should stop' : ' should stop') : ''}`;
 }
 function campDetail() {
   const c = S.snap.campaigns.find(x => x.id === S.selCamp); if (!c) return '';
@@ -217,7 +271,7 @@ function campDetail() {
   return `<div class="grid two" style="margin-top:14px">
 <div class="card"><div class="flex"><h3 style="margin:0">${esc(c.name)} · weekly registrations and spend</h3><span class="sp"></span><button class="btn ghost small" data-act="askCamp" data-cid="${c.id}">Ask the analyst</button></div>
 <div class="fig" id="campChart" style="min-height:240px"></div><div class="legend"><span style="--c:var(--ink)">Registrations / week</span><span style="--c:var(--brick)">Spend / week (₹)</span></div>
-<p class="small"><span class="h ${esc(c.health.split(' ')[0])}">${esc(c.health)}</span> ${esc(c.reasons.join('; '))}</p>
+<p class="small"><span class="h ${esc(c.health.split(' ')[0])}">${esc(c.health)}</span> ${esc(c.reasons.map(plain).join('; '))}</p>
 <p class="small muted">${esc(cc.objective || '')}${cc.audience ? ' · Audience: ' + esc(cc.audience) : ''}</p></div>
 <div class="card"><h3>Settings</h3>
 <div class="fields"><div class="field"><label for="cOwner">Owner</label><input id="cOwner" value="${esc(cc.owner || '')}"></div>
@@ -267,7 +321,7 @@ function vDecide() {
   const sim = S.sim, res = simResult();
   return `<h2 class="find">${recs.length ? recs.length + ' recommended actions at this date' : 'No rule-based action at this date'}</h2>
 <p class="sub">Recommendations come from fixed thresholds, not from the AI. Each can become a task with an owner and a due date; the analyst can explain or challenge them.</p>
-<div class="card"><table class="t"><thead><tr><th>Action</th><th>Evidence</th><th></th></tr></thead><tbody>${recs.map((r, i) => `<tr><td><b>${esc(r.title)}</b><div class="small muted">${esc(r.pri)} priority${r.cid ? ' · ' + esc(cname(r.cid)) : ''}</div></td><td class="small">${esc(r.why)}</td><td><button class="btn ghost small" data-act="taskFromRec" data-i="${i}">Create task</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Nothing triggered.</td></tr>'}</tbody></table></div>
+<div class="card"><table class="t"><thead><tr><th>Action</th><th>Evidence</th><th></th></tr></thead><tbody>${recs.map((r, i) => `<tr><td><b>${esc(r.title)}</b><div class="small muted">${esc(r.pri)} priority${r.cid ? ' · ' + esc(cname(r.cid)) : ''}</div></td><td class="small">${esc(r.why.split('; ').map(plain).join('; '))}</td><td><button class="btn ghost small" data-act="taskFromRec" data-i="${i}">Create task</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Nothing triggered.</td></tr>'}</tbody></table></div>
 <div class="grid two" style="margin-top:14px">
 <div class="card"><h3>Budget reallocation for the rest of the run</h3>
 ${s.phase !== 'pre-event' ? '<p class="small muted">The event has started, so remaining-budget planning is closed. Pick an earlier date to plan.</p>' : `
@@ -448,6 +502,7 @@ document.addEventListener('click', async e => {
   if (el.tagName === 'A') e.preventDefault();
   try {
     if (a === 'asof') { setAsOf(el.dataset.v); }
+    else if (a === 'toggleCols') { S.allCols = !S.allCols; render(); }
     else if (a === 'selCamp') { S.selCamp = S.selCamp === el.dataset.cid ? null : el.dataset.cid; render(); }
     else if (a === 'saveCamp') {
       const id = el.dataset.cid, prev = Store.data.campaignEdits[id] || {};
