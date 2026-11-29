@@ -2,11 +2,6 @@
 
 **Live product:** https://campusfest-growth-smoky.vercel.app/
 
----|---|
-| 3-slide strategy | PDF in this folder |
-| **Growth Center (working product)** | **https://campusfest-growth-smoky.vercel.app/** |
-| Source code | zip in this folder: `index.html`, `engine.js`, `app.js`, `data/source.json`, `api/gemini.js` |
-
 ---
 
 ## 1. City choice: Mumbai
