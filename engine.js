@@ -331,10 +331,11 @@
   function calculate(expr) {
     const s = String(expr || '');
     if (!/^[0-9+\-*/().,%\s^e]*$/i.test(s.replace(/\b(min|max|round|abs|sqrt)\b/g, ''))) throw new Error('only numbers, + - * / ^ ( ) and min, max, round, abs, sqrt are allowed');
-    let t = s; while (/(\d),(\d{2,3})\b/.test(t)) t = t.replace(/(\d),(\d{2,3})\b/g, '$1$2'); // 1,925 or 1,00,000 → digits
+    let t = s; // strip digit grouping (1,925 or 1,00,000) only outside function calls, where commas separate arguments
+    if (!/\b(min|max)\s*\(/.test(t)) while (/(\d),(\d{2,3})(?!\d)/.test(t)) t = t.replace(/(\d),(\d{2,3})(?!\d)/g, '$1$2');
     const js = t.replace(/\^/g, '**').replace(/(\d+(?:\.\d+)?)%/g, '($1/100)').replace(/\b(min|max|round|abs|sqrt)\b/g, 'Math.$1');
     // eslint-disable-next-line no-new-func
-    const v = Function('"use strict";return (' + js + ')')();
+    let v; try { v = Function('"use strict";return (' + js + ')')(); } catch (e) { throw new Error('could not parse the expression; write numbers without digit-grouping commas (e.g. 274000) and use commas only between min/max arguments'); }
     if (typeof v !== 'number' || !isFinite(v)) throw new Error('result is not a finite number');
     return { expression: s, result: Math.round(v * 1e6) / 1e6 };
   }
@@ -357,6 +358,20 @@
     };
   }
 
-  const api = { prepare, applyEdits, compute, timeseries, segment, findPeople, calculate, budgetShift, DEFAULT_ASSUMPTIONS, METRICS, DIMENSIONS, addDays, daysBetween, weekStart };
+  /* ---------- 9. what changed: this period vs the previous one ---------- */
+  function changes(ds, asOf, days) {
+    days = Math.max(1, Math.min(28, Math.round(+days || 7)));
+    const p1 = addDays(asOf, -days), p2 = addDays(asOf, -2 * days);
+    const a = compute(ds, asOf), b = compute(ds, p1), c = compute(ds, p2);
+    const keys = [['leads', 'leads'], ['regs', 'registrations'], ['confirmed', 'confirmed_net'], ['cancelled', 'cancelled'], ['visitors', 'verified_visitors'], ['spend', 'spend_inr'], ['optouts', 'opt_outs']];
+    const diff = (x, y, z) => { const o = {}; for (const [k, n] of keys) { const cur = (x[k] || 0) - (y[k] || 0), prev = (y[k] || 0) - (z[k] || 0); o[n] = { this_period: cur, previous_period: prev, change: cur - prev }; } return o; };
+    const find = (s, id) => s.campaigns.find(r => r.id === id) || {};
+    const camps = a.campaigns.map(r => ({ id: r.id, name: r.name, ...diff(r, find(b, r.id), find(c, r.id)) }));
+    const movers = [...camps].sort((x, y) => Math.abs(y.registrations.change) - Math.abs(x.registrations.change)).slice(0, 3).map(m => ({ name: m.name, registrations_this_period: m.registrations.this_period, registrations_previous_period: m.registrations.previous_period, change: m.registrations.change, spend_this_period: m.spend_inr.this_period }));
+    const healthChanges = a.campaigns.filter(r => find(b, r.id).health !== r.health).map(r => ({ name: r.name, from: find(b, r.id).health, to: r.health, reasons: r.reasons }));
+    return { as_of: asOf, period_days: days, this_period: [addDays(p1, 1), asOf], previous_period: [addDays(p2, 1), p1], totals: diff(a.totals, b.totals, c.totals), biggest_registration_movers: movers, health_changes: healthChanges, campaigns: camps, note: 'Net counts: confirmed_net is the change in currently-confirmed registrations, so cancellations reduce it. Correlation only; a mover is not proof of cause.' };
+  }
+
+  const api = { changes, prepare, applyEdits, compute, timeseries, segment, findPeople, calculate, budgetShift, DEFAULT_ASSUMPTIONS, METRICS, DIMENSIONS, addDays, daysBetween, weekStart };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

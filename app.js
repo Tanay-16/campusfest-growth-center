@@ -123,12 +123,27 @@ function vOverview() {
 </div>
 <div class="grid two" style="margin-top:14px">
 <div class="card"><h3>Needs attention</h3><ul class="alerts">${al.length ? al.map(a => `<li>${a}</li>`).join('') : '<li class="muted">No rule is triggered at this date.</li>'}</ul></div>
-<div class="card"><h3>Projection and operations</h3><ul class="alerts">
+${weekCard()}</div>
+<div class="grid two" style="margin-top:14px"><div class="card"><h3>Projection and operations</h3><ul class="alerts">
 <li><b>${pre ? 'Forecast' : 'Visitors'}:</b> ${num(pr.visitors)} · ${esc(pr.basis)}</li>
 ${pre ? `<li><b>Registrations still expected:</b> ${num(pr.new_regs_expected)} at the last-14-day pace (${num(pr.registrations_last_14_days)} in 14 days)</li>` : ''}
 <li><b>Gate:</b> ${num(s.admissions.denied)} denied and ${num(s.admissions.pending)} pending admission records; ${num(s.admissions.manual_only_visitors)} visitors were recorded only by manual entry; ${num(s.admissions.attended_both_days)} came on both days.</li>
 <li><b>Data hygiene:</b> removed ${s.quality.duplicate_daily_rows} duplicate spend rows, ${s.quality.duplicate_history_rows} duplicate status rows and ${s.quality.duplicate_checkin_rows} duplicate check-ins (import retries).</li>
-</ul></div></div>`;
+</ul></div>${budgetCard()}</div>`;
+}
+function weekCard() {
+  const ch = E.changes(S.ds, S.asOf, 7), T = ch.totals;
+  const row = (l, k, money, sense = 1) => { const x = T[k]; const d = x.change; const good = d * sense; return `<tr><td>${l}</td><td class="n">${money ? inr(x.this_period) : num(x.this_period)}</td><td class="n">${money ? inr(x.previous_period) : num(x.previous_period)}</td><td class="n" style="color:${good > 0 ? 'var(--blue)' : good < 0 ? 'var(--brick)' : 'inherit'}">${d > 0 ? '+' : ''}${money ? inr(d).replace('₹-', '−₹') : num(d)}</td></tr>`; };
+  const mv = ch.biggest_registration_movers.filter(m => m.change);
+  return `<div class="card"><h3>What changed: last 7 days vs the 7 before</h3><table class="t"><thead><tr><th></th><th class="n">This week</th><th class="n">Week before</th><th class="n">Change</th></tr></thead><tbody>
+${row('New leads', 'leads')}${row('New registrations', 'registrations')}${row('Net confirmed', 'confirmed_net')}${row('Cancellations', 'cancelled', false, -1)}${row('Spend', 'spend_inr', true, 0)}${row('Opt-outs', 'opt_outs', false, -1)}${S.snap.phase !== 'pre-event' ? row('Verified visitors', 'verified_visitors') : ''}</tbody></table>
+<p class="small" style="margin:10px 0 0"><b>Driven by:</b> ${mv.length ? mv.map(m => `${esc(m.name)} ${m.change > 0 ? '+' : ''}${num(m.change)} registrations (${num(m.registrations_this_period)} vs ${num(m.registrations_previous_period)})`).join('; ') : 'no change in registrations.'}${ch.health_changes.length ? '<br><b>Health changes:</b> ' + ch.health_changes.map(h => `${esc(h.name)} ${esc(h.from)} → ${esc(h.to)}`).join('; ') : ''}</p></div>`;
+}
+function budgetCard() {
+  const s = S.snap; const rows = s.campaigns.filter(c => c.planned_budget != null);
+  const used = rows.reduce((a, c) => a + c.planned_budget, 0);
+  return `<div class="card"><h3>Budget by campaign</h3>${rows.length ? `<table class="t"><thead><tr><th>Campaign</th><th class="n">Spent</th><th class="n">Planned</th><th class="n">Used</th></tr></thead><tbody>${rows.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${inr(c.spend)}</td><td class="n">${inr(c.planned_budget)}</td><td class="n" style="color:${c.spend > c.planned_budget ? 'var(--brick)' : 'inherit'}">${pc(c.spend / c.planned_budget)}</td></tr>`).join('')}</tbody></table><p class="small muted">Planned total ${inr(used)} vs ${inr(s.target.budget)} approved.</p>` : `<p class="small">The source data has one total budget (${inr(s.target.budget)}), not one per campaign. Set planned budgets on the Campaigns tab or save a plan from the Decide simulator to track spend against them here.</p>`}
+<p class="small muted">Spent so far ${inr(s.totals.spend)} of ${inr(s.target.budget)} (${pc(s.pacing.spend_vs_budget)}).</p></div>`;
 }
 function alerts() {
   const s = S.snap, out = [];
@@ -172,11 +187,11 @@ function drawPace() {
 /* ================= campaigns ================= */
 function vCampaigns() {
   const s = S.snap, post = s.phase !== 'pre-event';
-  const head = ['Campaign', 'Health', 'Spend', 'Leads', 'Lead→reg', 'Confirmed', 'Engaged', 'Opt-out', '₹/reg', post ? 'Visitors' : 'Exp. visitors', post ? 'Show-up' : '₹/exp. visitor', post ? '₹/visitor' : 'Bottleneck'];
+  const head = ['Campaign', 'Health', 'Spend / plan', 'Leads', 'Lead→reg', 'Confirmed', 'Engaged', 'Opt-out', '₹/reg', post ? 'Visitors' : 'Exp. visitors', post ? 'Show-up' : '₹/exp. visitor', post ? '₹/visitor' : 'Bottleneck'];
   const rows = s.campaigns.map(c => `<tr class="click ${S.selCamp === c.id ? 'sel' : ''}" data-act="selCamp" data-cid="${c.id}">
 <td><b>${esc(c.name)}</b><div class="small muted">${esc(c.owner || 'no owner')} · ${esc(c.status)}${c.source === 'user' ? ' · added' : ''}</div></td>
 <td><span class="h ${esc(c.health.split(' ')[0])}">${esc(c.health)}</span></td>
-<td class="n">${inr(c.spend)}</td><td class="n">${num(c.leads)}</td><td class="n">${pc(c.lead_to_reg)}</td><td class="n">${num(c.confirmed)} <span class="muted small">${pc(c.confirm_rate)}</span></td>
+<td class="n">${inr(c.spend)}${c.planned_budget != null ? `<div class="small muted">of ${inr(c.planned_budget)}</div>` : ''}</td><td class="n">${num(c.leads)}</td><td class="n">${pc(c.lead_to_reg)}</td><td class="n">${num(c.confirmed)} <span class="muted small">${pc(c.confirm_rate)}</span></td>
 <td class="n">${pc(c.engaged_share)}</td><td class="n">${pc(c.optout_share, 1)}</td><td class="n">${inr(c.cost_per_reg)}</td>
 <td class="n">${num(post ? c.visitors : c.expected_visitors)}</td><td class="n">${post ? pc(c.show_up_rate) : inr(c.cost_per_expected_visitor)}</td>
 <td class="${post ? 'n' : ''}">${post ? inr(c.cost_per_visitor) : esc(c.bottleneck ? c.bottleneck.stage : '—')}</td></tr>`).join('');
@@ -483,6 +498,7 @@ window.addEventListener('hashchange', () => { const h = location.hash.slice(1); 
 const TOOL_DEFS = [
   { name: 'get_overview', description: 'Funnel totals, goals (target version in force), pacing, spend vs budget, forecast, gate/admission stats and data-quality notes as of a date. Use first for most questions.', inputSchema: { type: 'object', properties: { as_of: { type: 'string', description: 'YYYY-MM-DD between 2025-01-15 and 2025-04-20; default = dashboard date' } } } },
   { name: 'get_campaigns', description: 'Per-campaign metrics as of a date: spend, impressions, clicks, CTR, leads, registrations, statuses, visitors, engaged and opt-out shares, cost per lead/registration/visitor, expected visitors, rule-based health with reasons, bottleneck stage, owner, status, planned budget.', inputSchema: { type: 'object', properties: { as_of: { type: 'string' }, campaign_ids: { type: 'array', items: { type: 'string' }, description: 'e.g. ["C02"]; omit for all' } } } },
+  { name: 'get_recent_changes', description: 'What changed: totals and per-campaign counts for the last N days vs the N days before (default 7), biggest registration movers and health-label changes. Use for "why did X change", trends and week-over-week questions.', inputSchema: { type: 'object', properties: { as_of: { type: 'string' }, days: { type: 'number' } } } },
   { name: 'get_timeseries', description: 'Daily or weekly series for one metric, optionally one campaign. Metrics: ' + E.METRICS.join(', ') + '.', inputSchema: { type: 'object', properties: { metric: { type: 'string', enum: E.METRICS }, campaign_id: { type: 'string' }, start: { type: 'string' }, end: { type: 'string' }, granularity: { type: 'string', enum: ['day', 'week'] }, cumulative: { type: 'boolean' } }, required: ['metric'] } },
   { name: 'segment_attendance', description: 'Registrations and verified visitors (show-up rate) by a dimension: ' + E.DIMENSIONS.join(', ') + '. Use for drivers of attendance, timing effects, engagement signals, check-in days and sources.', inputSchema: { type: 'object', properties: { dimension: { type: 'string', enum: E.DIMENSIONS }, campaign_id: { type: 'string' }, as_of: { type: 'string' } }, required: ['dimension'] } },
   { name: 'find_people', description: 'Look up people by name fragment or person_id; returns registration, status history, check-ins and interactions. Names can be shared by different people.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } }, required: ['query'] } },
@@ -528,7 +544,8 @@ RULES:
 4. Recommendations must cite the metric and threshold behind them. Prefer: scale what has high engaged share, low opt-outs, low cost per (expected) visitor; stop what breaks the rules.
 5. To create or change work, call propose_task / propose_task_update / propose_campaign_change. They only create cards; say the user must confirm. Never claim something was created, saved or changed.
 6. Format: lead with the answer in one or two sentences, then short bullets or a small markdown table, then one "Next step". Use ₹ with Indian digit grouping (e.g. ₹2,74,000). Keep it under 250 words unless asked for detail.
-7. Follow-up questions refer to earlier turns; reuse their context.`;
+7. Follow-up questions refer to earlier turns; reuse their context.
+8. Do not put digit-grouping commas inside calculate expressions (write 274000, not 2,74,000).`;
   },
   contextBlock() {
     const s = S.snap;
@@ -541,6 +558,7 @@ RULES:
       let r;
       if (name === 'get_overview') r = overviewFor(dateArg(inp.as_of));
       else if (name === 'get_campaigns') { const d = dateArg(inp.as_of); const s = d === S.asOf ? S.snap : E.compute(S.ds, d); const ids = Array.isArray(inp.campaign_ids) && inp.campaign_ids.length ? inp.campaign_ids.map(String) : null; r = { as_of: d, phase: s.phase, campaigns: s.campaigns.filter(c => !ids || ids.includes(c.id)).map(slimCamp), blended: { cost_per_reg: s.totals.cost_per_reg, cost_per_visitor: s.totals.cost_per_visitor, lead_to_reg: s.totals.lead_to_reg, confirm_rate: s.totals.confirm_rate, engaged_share: s.totals.engaged_share, optout_share: s.totals.optout_share, cost_per_expected_visitor: s.totals.cost_per_expected_visitor }, walkin_visitors_no_campaign: s.unattributed.walkin_visitors }; }
+      else if (name === 'get_recent_changes') r = E.changes(S.ds, dateArg(inp.as_of), inp.days);
       else if (name === 'get_timeseries') { const ts = E.timeseries(S.ds, { metric: String(inp.metric), campaign_id: inp.campaign_id || undefined, start: inp.start ? dateArg(inp.start) : undefined, end: inp.end ? String(inp.end).slice(0, 10) : undefined, granularity: inp.granularity, cumulative: !!inp.cumulative }); if (ts.points.length > 120) ts.points = ts.points.slice(-120); r = ts; }
       else if (name === 'segment_attendance') r = E.segment(S.ds, { dimension: String(inp.dimension), campaign_id: inp.campaign_id || undefined, as_of: dateArg(inp.as_of) });
       else if (name === 'find_people') r = E.findPeople(S.ds, { query: inp.query, limit: inp.limit });
@@ -595,14 +613,14 @@ function md(src) {
   }
   flushList(); flushTable(); return html;
 }
-const SUGGESTIONS = ['How are we tracking against the goals?', 'Which campaign should we cut, and where should the money go?', 'Where is the biggest funnel bottleneck?', 'Did nurture emails improve show-up?', 'What share of attendees were women?', 'Draft tasks for the two most urgent fixes'];
+const SUGGESTIONS = ['Demo: as of 15 March, find our weakest campaign, size a budget shift and draft a task', 'How are we tracking against the goals?', 'What changed this week and why?', 'Which campaign should we cut, and where should the money go?', 'Where is the biggest funnel bottleneck?', 'Did nurture emails improve show-up?', 'What share of attendees were women?', 'Draft tasks for the two most urgent fixes'];
 function renderMsgs() {
   const box = $('#msgs'); if (!box) return;
   if (!Chat.items.length) {
     box.innerHTML = `<div class="empty"><p><b>Ask about this campaign's data.</b> Answers come from tools that run the same engine as the dashboard, at the date you have selected (${fdate(S.asOf)}).</p>${Analyst.provider.kind === 'none' ? `<p>No AI model is connected here. Inside claude.ai the analyst uses Claude; elsewhere deploy with the Gemini proxy or add a key.</p><button class="btn ghost small" data-act="aiSettings">AI settings</button>` : ''}</div>`;
   } else box.innerHTML = Chat.items.map(m => m.role === 'user' ? `<div class="msg u">${esc(m.text)}</div>` : `<div class="msg a">${m.tools.length ? `<div class="tools">${m.tools.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}${m.text ? md(m.text) : `<p class="thinking">${esc(m.status || 'Thinking…')}</p>`}${m.props.map(pid => { const p = Analyst.props[pid]; if (!p) return ''; const x = propText(p); return `<div class="prop ${p.state !== 'pending' ? 'done' : ''}"><div class="pt">${esc(x.t)}</div><div class="pb">${esc(x.b)}</div>${x.d ? `<div class="small">${esc(x.d)}</div>` : ''}<div class="small muted" style="margin:4px 0 8px">${esc(x.r || '')}</div>${p.state === 'pending' ? `<div class="flex"><button class="btn small" data-act="confirmProp" data-id="${pid}">Confirm</button><button class="btn ghost small" data-act="dismissProp" data-id="${pid}">Dismiss</button></div>` : `<div class="small"><b>${esc(p.state === 'done' ? p.result : 'Dismissed')}</b></div>`}</div>`; }).join('')}${m.error ? `<p class="small" style="color:var(--brick)">${esc(m.error)}</p>` : ''}</div>`).join('');
   box.scrollTop = box.scrollHeight;
-  $('#sugs').innerHTML = Analyst.busy ? '' : SUGGESTIONS.filter((_, i) => Chat.items.length ? i < 3 : true).map(q => `<button type="button" class="chip" data-act="sug" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  $('#sugs').innerHTML = Analyst.busy ? '' : SUGGESTIONS.filter((_, i) => Chat.items.length ? (i > 0 && i < 4) : true).map(q => `<button type="button" class="chip" data-act="sug" data-q="${esc(q)}">${esc(q)}</button>`).join('');
   $('#send').textContent = Analyst.busy ? 'Stop' : 'Send';
 }
 function openChat() { $('#drawer').classList.add('open'); setTimeout(() => $('#q').focus(), 50); renderMsgs(); }

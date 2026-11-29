@@ -150,12 +150,14 @@ The Growth Center gives each campaign a health label from these rules, and appli
 
 **Diagnose**
 
+- A "What changed" card compares the last 7 days with the 7 before (leads, registrations, net confirmed, cancellations, spend, opt-outs), names the campaigns driving the change, and lists health-label changes.
 - A campaign table shows cost per lead, registration and (expected) visitor, conversion at each stage, engaged and opt-out shares, the health label with its reasons, and the bottleneck stage.
 - Each campaign has a drill-down: weekly registrations against spend, settings, and its tasks.
 
 **Decide**
 
 - Rule-based recommendations, each with a "Create task" button.
+- Spend against per-campaign planned budgets (the dataset has only one total budget, so per-campaign plans are set in the app).
 - A budget reallocation simulator for the remaining budget. You can apply the rules automatically or edit the allocations by hand, then save them as planned budgets.
 
 **Execute and edit**
@@ -181,6 +183,7 @@ The analyst is a chat drawer on every tab. It calls tools that run the same engi
 |---|---|
 | `get_overview` | Funnel totals, goals, pacing, forecast and gate statistics as of a date |
 | `get_campaigns` | Per-campaign metrics, health labels and bottlenecks |
+| `get_recent_changes` | Last N days vs the N before, biggest movers and health-label changes |
 | `get_timeseries` | Daily or weekly series for 12 metrics |
 | `segment_attendance` | Show-up rate by 9 dimensions: registration week, engagement, status, check-in day/source/result and more |
 | `find_people` | Person lookup with status history and check-ins |
@@ -208,6 +211,7 @@ Conversation history is sent with each question, so follow-up questions work. To
 
 **Engine checks**
 
+- The calculator rejects ambiguous comma input instead of guessing (an earlier version read `max(10,200)` as 10,200; fixed).
 - `engine.js` was checked in Node against the independent pandas analysis. It matches every total: 3,625 / 2,800 / 2,500 / 2,050 / ₹2,74,000, every campaign row, and the 15 Mar back-test.
 - As-of snapshots respect time. For example, at 15 Mar: 1,562 registrations, ₹1,89,575 spend, and the revised target version in force. Visitors are 0 before 12 Apr and 1,430 at the end of 12 Apr.
 
@@ -217,6 +221,13 @@ Conversation history is sent with each question, so follow-up questions work. To
 - Adding a ₹50,000 daily record updates spend, pacing and projections.
 - Tasks load and move between columns.
 - With a mocked Claude, the analyst calls the tools and gets an error for an out-of-range date. Confirming a proposal writes the task to storage and the change log.
+
+**Demo workflow (one complete insight-to-action loop)**
+
+1. Set the date to 15 Mar (the "Plan revised" preset) and open the analyst.
+2. Click the "Demo:" suggestion. The analyst calls `get_campaigns`, `get_recent_changes` and `simulate_budget_shift`, and identifies Paid Social from opt-outs (9.5%) and engagement (25%), not from cost per registration.
+3. It drafts a task with the evidence attached. Click **Confirm**: the task appears on the Tasks board with owner and due date, and in the change log.
+4. Ask a follow-up ("what if we moved ₹10k instead?") and an unanswerable one ("what share were women?") to see follow-up handling and the "data can't answer" response.
 
 **Example questions to test the analyst**
 
