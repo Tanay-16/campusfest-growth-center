@@ -5,7 +5,9 @@
 | Deliverable | Where |
 |---|---|
 | 3-slide strategy (export to PDF from the deck's Share menu) | https://claude.ai/artifact/BugpdCf38GGrC7h7AcCutF |
-| Growth Center (live, in claude.ai) | https://claude.ai/artifact/5YGkNxcyw1KnigiD9jqnPG |
+| **Growth Center (public, no login)** | **https://campusfest-growth-smoky.vercel.app/** |
+| Growth Center (claude.ai version, shared live database, uses Claude) | https://claude.ai/artifact/5YGkNxcyw1KnigiD9jqnPG |
+| Source code | https://github.com/Tanay-16/campusfest-growth |
 | Source code, deployable anywhere | this folder: `index.html`, `engine.js`, `app.js`, `data/source.json`, `api/gemini.js` |
 
 ---
